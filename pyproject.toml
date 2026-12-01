@@ -18,7 +18,7 @@ dependencies = ['fastcore>=2.2.50', 'ast-grep-py']
 Repository = "https://github.com/AnswerDotAI/codesigs"
 Documentation = "https://AnswerDotAI.github.io/codesigs/"
 
-[project.entry-points.nbdev]
+[project.entry-points.fastship]
 codesigs = "codesigs._modidx:d"
 
 [tool.setuptools.dynamic]
