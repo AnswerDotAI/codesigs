@@ -4,7 +4,6 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "codesigs"
-dynamic = ["version"]
 description = "Extract function and method signatures from source code across multiple languages."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -13,6 +12,7 @@ authors = [{name = "Jeremy Howard", email = "github@jhoward.fastmail.fm"}]
 keywords = ['python', 'ast', 'ast-grep', 'signatures']
 classifiers = ["Natural Language :: English", "Intended Audience :: Developers", "Development Status :: 3 - Alpha", "Programming Language :: Python :: 3", "Programming Language :: Python :: 3 :: Only"]
 dependencies = ['fastcore>=2.2.50', 'ast-grep-py']
+version = "0.0.4"
 
 [project.urls]
 Repository = "https://github.com/AnswerDotAI/codesigs"
@@ -20,9 +20,6 @@ Documentation = "https://AnswerDotAI.github.io/codesigs/"
 
 [project.entry-points.fastship]
 codesigs = "codesigs._modidx:d"
-
-[tool.setuptools.dynamic]
-version = {attr = "codesigs.__version__"}
 
 [tool.setuptools.packages.find]
 include = ["codesigs"]
