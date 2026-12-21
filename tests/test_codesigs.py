@@ -6,11 +6,20 @@ from codesigs import (
 
 
 def test_python_and_ipython_sigs():
-    src = 'def greet(name, age=10):\n    "Say hello"\n    return name\n?greet\n%timeit 1\nclass Foo:\n    def bar(self, x): return x\n'
+    src = r'''def greet(name, age=10):
+    "Say hello"
+    return name
+?greet
+%timeit 1
+class Foo:
+    @staticmethod
+    def bar(x): return x
+'''
     sigs = py_sigs(src)
     assert any('def greet(name, age=10):' in s and 'Say hello' in s for s in sigs)
-    assert any('class Foo:' in s for s in sigs)
-    assert any('def bar(self, x):' in s for s in sigs)
+    assert sigs[1] == 'class Foo: ...'
+    assert sigs[-1] == '    def bar(x): ...'
+    assert py_sigs('def rôle(): "x\u2028y"; return 1') == ['def rôle(): "x\u2028y" ...']
 
 
 def test_multi_language_extractors_and_dispatch():
@@ -20,10 +29,10 @@ def test_multi_language_extractors_and_dispatch():
     assert go_sigs('func add(a, b int) int { return a + b }\nfunc (s *Srv) Start(p int) {}') == [
         'func add(a, b int) {...}', 'func (s *Srv) Start(p int) {...}',
     ]
-    assert 'int add(int a, int b);' in java_sigs('class C { public int add(int a, int b) { return a+b; } }')
-    assert 'string Get(int id);' in csharp_sigs('class S { public string Get(int id) { return ""; } }')
+    assert java_sigs('class C { public int size(String s) { return s.length(); } }') == ['int size(String s);']
+    assert csharp_sigs('class S { public User Get(int id) { return null; } }') == ['User Get(int id);']
     assert kotlin_sigs('fun greet(name: String): String = name') == ['fun greet(name: String) {...}']
-    assert swift_sigs('func greet(name: String) -> String { return name }') == ['func greet(name: String) {...}']
+    assert swift_sigs('func greet(name: String, n: Int = 1) -> String { return name }') == ['func greet(name: String, n: Int = 1) {...}']
     assert ruby_sigs('def greet(name, age = 10)\n  name\nend') == ['def greet(name, age = 10) ... end']
     assert php_sigs('<?php function greet($name) { return $name; }') == ['function greet($name) {...}']
     assert lua_sigs('function greet(name)\n  return name\nend') == ['function greet(name) ... end']
