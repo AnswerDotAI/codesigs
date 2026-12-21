@@ -11,7 +11,7 @@ license = "Apache-2.0"
 authors = [{name = "Jeremy Howard", email = "github@jhoward.fastmail.fm"}]
 keywords = ['python', 'ast', 'ast-grep', 'signatures']
 classifiers = ["Natural Language :: English", "Intended Audience :: Developers", "Development Status :: 3 - Alpha", "Programming Language :: Python :: 3", "Programming Language :: Python :: 3 :: Only"]
-dependencies = ['fastcore>=2.2.50', 'ast-grep-py']
+dependencies = ['fastcore>=2.3.28', 'ast-grep-py']
 version = "0.0.4"
 
 [project.urls]

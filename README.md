@@ -24,6 +24,7 @@ $ pip install codesigs
 Pass source code to a language-specific function to get a list of signatures:
 
 ``` python
+from codesigs import py_sigs, ext_sigs, file_sigs
 sigs = py_sigs("""
 def greet(name, age=10):
     "Say hello to someone"
@@ -49,18 +50,20 @@ ext_sigs("function greet(name) { return `Hello ${name}`; }", ".js")
 
     ['function greet(name) {...}']
 
-Or use [`file_sigs`](https://AnswerDotAI.github.io/codesigs/core.html#file_sigs) to read and extract signatures from a file in one step:
+[`file_sigs`](https://AnswerDotAI.github.io/codesigs/core.html#file_sigs) infers the language from the filename. From the repository root, print the first two signatures in `codesigs` itself. Multiline signatures retain their parameter comments:
 
-``` python
-for o in file_sigs('../codesigs/core.py')[:5]: print(o)
+```python
+for sig in file_sigs('codesigs/core.py')[:2]: print(sig)
 ```
 
-    def get_docstring(node, lines):
-        "Get docstring from source lines if present" ...
-    def _node_sig(node, lines): ...
-    def py_sigs(src):
-        "Extract class/function/method signatures from Python source" ...
-        def _collect(nodes): ...
-    def _get_sigs(src, lang, kinds, name_kind, params_kind, fmt): ...
+    def file_sigs(
+        fname:str|Path, # Source file path (expands `~`)
+    ) -> list[str]:     # Extracted signature strings, or `[]` for unknown extensions or non-UTF-8 files
+        "Read `fname` and extract signatures for its file extension." ...
+    def ext_sigs(
+        src:str, # Source code text
+        ext:str, # File extension with or without leading dot (e.g. `'.py'`, `'rs'`)
+    ) -> list[str]: # Extracted signature strings, or `[]` if `ext` is unsupported
+        "Extract signatures from `src` using the language extractor for `ext`." ...
 
 The package supports Python, JavaScript/TypeScript, Java, Rust, C#, CSS, Go, Ruby, PHP, Kotlin, Swift, and Lua. Each language has a dedicated function (e.g. [`js_sigs`](https://AnswerDotAI.github.io/codesigs/core.html#js_sigs), [`rust_sigs`](https://AnswerDotAI.github.io/codesigs/core.html#rust_sigs)), or use [`ext_sigs`](https://AnswerDotAI.github.io/codesigs/core.html#ext_sigs)/[`file_sigs`](https://AnswerDotAI.github.io/codesigs/core.html#file_sigs) which auto-detect from the extension.

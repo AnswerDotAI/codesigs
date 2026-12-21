@@ -12,7 +12,7 @@ assert ext_sigs("fn add(a: i32, b: i32) -> i32 { a + b }", ".rs") == ["fn add(a:
 
 import ast
 from ast_grep_py import SgRoot
-from fastcore.pyparse import parse_py
+from fastcore.pyparse import PySource, parse_py
 from fastcore.utils import *
 
 __all__ = [
@@ -52,22 +52,23 @@ def py_sigs(
     src:str,    # Python or IPython source code
 ) -> list[str]: # Class, function, and method signatures (with docstrings) ending in `...`
     "Extract class, function, and method signatures from Python source (tolerating IPython magics and `?`)."
-    lines = src.splitlines()
-    return [_node_sig(s, lines) for s in parse_py(ipy_parse(src)).all_defs]
+    source = PySource(src)
+    return [_node_sig(s, source) for s in parse_py(ipy_parse(src)).all_defs]
 
 
 def ipy_parse(
     src:str,    # Python or IPython source code
 ) -> ast.Module: # Parsed AST with IPython magic/shell/`?` lines blanked out
     "Parse Python source into an AST, blanking out IPython magics (`%`), shell escapes (`!`), and `?` help lines."
-    lines = src.splitlines()
     while True:
-        try: return ast.parse('\n'.join(lines))
+        try: return ast.parse(src)
         except SyntaxError as e:
             if not e.lineno: raise
-            ln = lines[e.lineno - 1].strip()
-            if ln.endswith('?') or ln.startswith(('%', '!', '?')): lines[e.lineno - 1] = ''
-            else: raise
+            lines = PySource(src).lines
+            ln = lines[e.lineno-1].strip()
+            if not (ln.endswith('?') or ln.startswith(('%', '!', '?'))): raise
+            lines[e.lineno-1] = '\n'
+            src = ''.join(lines)
 
 
 def js_sigs(
@@ -75,98 +76,86 @@ def js_sigs(
     lang:str="javascript", # Tree-sitter grammar (`"javascript"` or `"typescript"`)
 ) -> list[str]:            # Extracted function and method signatures
     "Extract function and method signatures from JS/TS source."
-    sigs = _get_sigs(src, lang, ["function_declaration"], "identifier", "formal_parameters",
-        lambda n, nm, ps: f"function {nm}{ps} {{...}}")
-    sigs += _get_sigs(src, lang, ["method_definition"], "property_identifier", "formal_parameters",
-        lambda n, nm, ps: f"{nm}{ps} {{...}}")
-    return sigs
+    nodes = _sigs(src, lang, 'function_declaration', 'method_definition')
+    return [f"{'function ' if n.kind()=='function_declaration' else ''}{sig} {{...}}" for n,sig in nodes]
 
 
 def rust_sigs(src:str) -> list[str]:
     "Extract function signatures from Rust source."
-    return _get_sigs(src, "rust", ["function_item"], "identifier", "parameters", lambda n, nm, ps: f"fn {nm}{ps} {{...}}")
+    return [f'fn {sig} {{...}}' for _,sig in _sigs(src, 'rust', 'function_item')]
 
 
 def go_sigs(src:str) -> list[str]:
     "Extract function and method signatures from Go source."
-    root = SgRoot(src, "go").root()
-    sigs = []
-    for n in root.find_all(kind="function_declaration"):
-        name, params = n.find(kind="identifier"), n.find(kind="parameter_list")
-        if name and params: sigs.append(f"func {name.text()}{params.text()} {{...}}")
-    for n in root.find_all(kind="method_declaration"):
-        recv, name = n.find(kind="parameter_list"), n.find(kind="field_identifier")
-        params = n.find_all(kind="parameter_list")
-        if name and len(params) > 1: sigs.append(f"func {recv.text()} {name.text()}{params[1].text()} {{...}}")
-    return sigs
+    def receiver(n): return r.text()+' ' if (r:=n.field('receiver')) else ''
+    return [f'func {receiver(n)}{sig} {{...}}' for n,sig in _sigs(src, 'go', 'function_declaration', 'method_declaration')]
 
 
 def java_sigs(src:str) -> list[str]:
     "Extract method signatures from Java source."
-    def fmt(n, nm, ps):
-        typ = n.find(kind="type_identifier") or n.find(kind="void_type") or n.find(kind="integral_type")
-        return f"{typ.text() if typ else 'void'} {nm}{ps};"
-    return _get_sigs(src, "java", ["method_declaration"], "identifier", "formal_parameters", fmt)
+    return [f"{n.field('type').text()} {sig};" for n,sig in _sigs(src, 'java', 'method_declaration')]
 
 
 def csharp_sigs(src:str) -> list[str]:
     "Extract method signatures from C# source."
-    def fmt(n, nm, ps):
-        typ = n.find(kind="predefined_type") or n.find(kind="identifier")
-        return f"{typ.text() if typ else 'void'} {nm}{ps};"
-    return _get_sigs(src, "csharp", ["method_declaration"], "identifier", "parameter_list", fmt)
+    return [f"{n.field('returns').text()} {sig};" for n,sig in _sigs(src, 'csharp', 'method_declaration')]
 
 
 def kotlin_sigs(src:str) -> list[str]:
     "Extract function signatures from Kotlin source."
-    return _get_sigs(src, "kotlin", ["function_declaration"], "simple_identifier", "function_value_parameters",
-        lambda n, nm, ps: f"fun {nm}{ps} {{...}}")
+    def signature(n):
+        parts = (c.text() for c in n.children() if c.kind() in ('simple_identifier', 'function_value_parameters'))
+        return 'fun ' + ''.join(parts) + ' {...}'
+    return [signature(n) for n in _declarations(src, 'kotlin', 'function_declaration')]
 
 
 def swift_sigs(src:str) -> list[str]:
     "Extract function signatures from Swift source."
-    return _get_sigs(src, "swift", ["function_declaration"], "simple_identifier", "parameter",
-        lambda n, nm, ps: f"func {nm}({ps}) {{...}}")
+    def signature(n):
+        end = next(c for c in n.children() if c.kind()==')')
+        return 'func ' + src[n.field('name').range().start.index:end.range().end.index] + ' {...}'
+    return [signature(n) for n in _declarations(src, 'swift', 'function_declaration')]
 
 
 def ruby_sigs(src:str) -> list[str]:
     "Extract method signatures from Ruby source."
-    return _get_sigs(src, "ruby", ["method"], "identifier", "method_parameters", lambda n, nm, ps: f"def {nm}{ps} ... end")
+    return [f'def {sig} ... end' for _,sig in _sigs(src, 'ruby', 'method')]
 
 
 def php_sigs(src:str) -> list[str]:
     "Extract function and method signatures from PHP source."
-    return _get_sigs(src, "php", ["function_definition", "method_declaration"], "name", "formal_parameters",
-        lambda n, nm, ps: f"function {nm}{ps} {{...}}")
+    return [f'function {sig} {{...}}' for _,sig in _sigs(src, 'php', 'function_definition', 'method_declaration')]
 
 
 def lua_sigs(src:str) -> list[str]:
     "Extract function signatures from Lua source."
-    return _get_sigs(src, "lua", ["function_declaration"], "identifier", "parameters",
-        lambda n, nm, ps: f"function {nm}{ps} ... end")
+    return [f'function {sig} ... end' for _,sig in _sigs(src, 'lua', 'function_declaration')]
 
 
 def css_selectors(src:str) -> list[str]:
     "Extract CSS selectors from source."
-    root = SgRoot(src, "css").root()
-    return [f"{n.text()} {{...}}" for n in root.find_all(kind="selectors")]
+    return [f"{n.text()} {{...}}" for n in _declarations(src, 'css', 'selectors')]
 
 
-def _node_sig(s, lines):
-    body_start = max(s.node.body[0].lineno - 1, s.lineno)
-    sig = '\n'.join(lines[s.lineno - 1:body_start])
-    doc = '\n'.join(lines[s.doc_node.lineno - 1:s.doc_node.end_lineno]) if s.doc_node else ''
-    return (f"{sig}\n{doc}" if doc else sig).strip('\r\n') + ' ...'
+def _node_sig(s, src):
+    start = src.offsets[s.lineno-1]
+    first = s.node.body[0]
+    if s.defs and s.defs[0].node is first: stop = src.offsets[s.defs[0].start_lineno-1]
+    else:
+        body,end = src.span(first)
+        stop = end if s.doc_node else body
+    return src.text[start:stop].rstrip() + ' ...'
 
 
-def _get_sigs(src, lang, kinds, name_kind, params_kind, fmt):
+def _declarations(src, lang, *kinds):
     root = SgRoot(src, lang).root()
-    sigs = []
-    for kind in kinds:
-        for n in root.find_all(kind=kind):
-            name, params = n.find(kind=name_kind), n.find(kind=params_kind)
-            if name and params: sigs.append(fmt(n, name.text(), params.text()))
-    return sigs
+    return (n for kind in kinds for n in root.find_all(kind=kind))
+
+
+def _sigs(src, lang, *kinds):
+    for n in _declarations(src, lang, *kinds):
+        name,params = n.field('name'),n.field('parameters')
+        if name: yield n, name.text() + (params.text() if params else '')
 
 
 _ts_sigs = partial(js_sigs, lang="typescript")
