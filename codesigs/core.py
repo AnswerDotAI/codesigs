@@ -60,14 +60,16 @@ def ipy_parse(
     src:str,    # Python or IPython source code
 ) -> ast.Module: # Parsed AST with IPython magic/shell/`?` lines blanked out
     "Parse Python source into an AST, blanking out IPython magics (`%`), shell escapes (`!`), and `?` help lines."
+    lines = None
     while True:
         try: return ast.parse(src)
         except SyntaxError as e:
             if not e.lineno: raise
-            lines = PySource(src).lines
-            ln = lines[e.lineno-1].strip()
+            if lines is None: lines = PySource(src).lines
+            i = e.lineno-1
+            ln = lines[i].strip()
             if not (ln.endswith('?') or ln.startswith(('%', '!', '?'))): raise
-            lines[e.lineno-1] = '\n'
+            lines[i] = '\n'
             src = ''.join(lines)
 
 
